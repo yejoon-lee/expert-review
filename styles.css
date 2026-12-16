@@ -32,8 +32,10 @@
 .verdict .opt:has(:checked) {background:#deeff9;box-shadow:inset 0 0 0 1px var(--blue)}
 .evidence+.evidence {margin-top:28px}
 @media(min-width:960px){
-  .wrap:has(>#stage .evidence) {max-width:none; padding-inline:clamp(16px,2vw,44px)}
-  .grid:has(.evidence) {grid-template-columns:minmax(0,35fr) minmax(0,65fr); gap:20px}
+  .wrap:has(>#stage .evidence) {max-width:none; padding-inline:clamp(12px,1vw,24px)}
+  .grid:has(.evidence) {grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+  .grid:has(.evidence) .assess {padding-inline:12px}
+  .evidence .page-window {padding-inline:4px}
   .grid:has(.evidence) .paper {display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
   .grid:has(.evidence) .pane {min-height:0; max-height:none; padding:18px 21px; overflow-wrap:anywhere}
   .grid:has(.evidence) .sourcebox {max-height:20dvh; overflow:auto;flex-shrink:0;padding:12px 21px}
