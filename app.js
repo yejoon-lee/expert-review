@@ -259,7 +259,107 @@ window.addEventListener('pagehide',()=>{
   if(who)who={group:who.group,id:who.id};
   if(R)enter();
 });
-function body(i){return item.answers[i].html}function refs(i){return item.answers[i].refs}function link(r){const title=(r.num==null?'추가 자료':'['+r.num+']')+' '+r.title;return r.url?`<a class="pdf" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(title)}${r.page?' · PDF '+r.page+'쪽':''} ↗</a>`:esc(title)}function ref(i){return refs(i).length?refs(i).map(r=>`<div>${link(r)}</div>`).join(''):'<p>이 답변에 연결된 참고문헌은 없습니다.</p>'}function citation(i){const cited=refs(i).filter(r=>r.num!=null);return cited.length?'<p class="desc">각 문헌의 원문과 인용 내용을 대조해 판정해 주세요.</p>'+cited.map(r=>`<div class="group">${link(r)}${opts('cite_'+r.id,label('Q3-1'))}</div>`).join('')+guide('Q3-1'):'<p class="desc">번호가 붙은 인용 문헌이 없어 문헌별 판정은 없습니다.</p>'}
+function body(i){return item.answers[i].html}function refs(i){return item.answers[i].refs}function link(r){const title=(r.num==null?'추가 자료':'['+r.num+']')+' '+r.title;return r.url?`<a class="pdf" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(title)}${r.page?' · PDF '+r.page+'쪽':''} ↗</a>`:esc(title)}
+function ref(i) {
+  if(!refs(i).length)return '<p class="desc">이 답변에 연결된 참고문헌은 없습니다.</p>';
+  return refs(i).map(r=>{
+    if(step!==0 || !pageFor(r))return `<div>${link(r)}</div>`;
+    const title=`[${r.num}] ${r.title} · PDF ${r.page}쪽`;
+    return `<div><a class="pdf" data-local="${r.num}" href="${esc(r.url)}" title="Q3에서 원문 보기">${esc(title)} ↓</a></div>`;
+  }).join('');
+}
+function pageFor(r) {
+  return typeof Q3_PAGES !== 'undefined' && r.num != null && Object.hasOwn(Q3_PAGES, r.url)
+    ? Q3_PAGES[r.url] : null;
+}
+function citationCard(r) {
+  const source=pageFor(r), choices=opts('cite_'+r.id,label('Q3-1'));
+  if(!source) return `<div class="group">${link(r)}${choices}</div>`;
+  const [file,width,height]=source;
+  const title=`[${r.num}] ${r.title}`, page=`PDF ${r.page}쪽`;
+  return `<div class="group evidence" data-citation="${r.num}">
+    <div class="evidence-head">
+      <div class="evidence-title"><strong>${esc(title)}</strong><span>${esc(page)}</span></div>
+      <div class="evidence-tools"><span class="zoom" role="group" aria-label="원문 배율">
+          <button type="button" data-zoom="out" aria-label="원문 축소" disabled>−</button>
+          <button type="button" data-zoom="fit" aria-label="원문 너비 맞춤" title="너비에 맞추기">100%</button>
+          <button type="button" data-zoom="in" aria-label="원문 확대">＋</button>
+        </span><a class="original" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title)} 원본 PDF 새 탭에서 열기">원본 PDF ↗</a></div>
+    </div>
+    <div class="page-window" tabindex="0" role="region" aria-label="${esc(title)} ${esc(page)} 원문">
+      <img class="page-scan" src="./pages/${file}" width="${width}" height="${height}" loading="lazy" decoding="async" alt="${esc(title)} ${esc(page)} 원문">
+      <p class="page-error" role="status" hidden>원문 이미지를 불러오지 못했습니다. 위의 원본 PDF 링크에서 확인해 주세요.</p>
+    </div>
+    <div class="verdict"><strong>문헌 [${r.num}] 판정</strong>${choices}</div>
+  </div>`;
+}
+function citation(i) {
+  const cited=refs(i).filter(r=>r.num!=null);
+  if(!cited.length) return '<p class="desc">번호가 붙은 인용 문헌이 없어 문헌별 판정은 없습니다.</p>';
+  return '<p class="desc">각 문헌의 원문과 인용 내용을 대조해 판정해 주세요.</p>'+cited.map(citationCard).join('')+guide('Q3-1');
+}
+function jumpToEvidence(num) {
+  if(!Number.isSafeInteger(num))return false;
+  const card=$(`.evidence[data-citation="${num}"]`);
+  if(!card)return false;
+  const win=card.querySelector('.page-window');
+  win.focus({preventScroll:true});
+  card.scrollIntoView({block:'start',inline:'nearest'});
+  return true;
+}
+function resizeScan(button) {
+  const card=button.closest('.evidence');
+  const view=card.querySelector('.page-window');
+  const prev=Number(view.dataset.level||0);
+  const level=button.dataset.zoom==='fit'?0:Math.min(6,Math.max(0,prev+(button.dataset.zoom==='in'?1:-1)));
+  const fraction=view.scrollTop/view.scrollHeight;
+  const center=(view.scrollLeft+view.clientWidth/2)/view.scrollWidth;
+  view.dataset.level=level;
+  view.scrollTop=fraction*view.scrollHeight;
+  view.scrollLeft=level?center*view.scrollWidth-view.clientWidth/2:0;
+  card.querySelector('[data-zoom="in"]').disabled=level===6;
+  card.querySelector('[data-zoom="out"]').disabled=level===0;
+  card.querySelector('[data-zoom="fit"]').textContent=100+level*25+'%';
+}
+const narrowScreen=window.matchMedia('(max-width:959px)');
+function arrangeSources(){
+  const paper=$('.grid .paper');
+  if(!paper || !$('.evidence'))return;
+  const pane=paper.querySelector('.pane'), sources=paper.querySelector('.sourcebox');
+  const parent=narrowScreen.matches?pane:paper;
+  if(sources && sources.parentElement!==parent)parent.append(sources);
+}
+narrowScreen.addEventListener('change',arrangeSources);
+function handleReference(e) {
+  const zoom=e.target.closest('[data-zoom]');
+  if(zoom){resizeScan(zoom);return}
+  const toggle=e.target.closest('.toggle-paper');
+  if(toggle){
+    const expand=toggle.getAttribute('aria-expanded')!=='true';
+    toggle.setAttribute('aria-expanded',String(expand));
+    toggle.textContent=expand?'답변 접기':'답변 펼치기';return;
+  }
+  const b=e.target.closest('.cite');
+  if(b){
+    const i=step===1?Number(b.closest('[data-answer]').dataset.answer):0;
+    const num=Number(b.dataset.num);
+    if(step===0 && jumpToEvidence(num))return;
+    const r=refs(i).find(x=>x.num===num);
+    if(r?.url)window.open(r.url,'_blank','noopener,noreferrer');
+    return;
+  }
+  const linkEl=e.target.closest('.sourcebox a');
+  if(linkEl && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey){
+    if(jumpToEvidence(Number(linkEl.dataset.local)))e.preventDefault();
+  }
+}
+function pageFailure(e){
+  if(!e.target.matches?.('.page-scan'))return;
+  e.target.closest('.evidence').querySelector('.zoom')?.remove();
+  e.target.hidden=true;
+  e.target.nextElementSibling.hidden=false;
+}
+
 const label=(id)=>R[id]?.map(x=>x[0])||[];const state=()=>step===0?st.score:st.rank;
 function opts(id,arr,multi=false){let val=state()[id];return `<div class="opts" role="group" aria-label="${esc(id)}">${arr.map((x,i)=>`<label class="opt"><input type="${multi?'checkbox':'radio'}" name="${id}" value="${esc(x)}" ${(multi?(Array.isArray(val)&&val.includes(x)):val===x)?'checked':''}>${esc(x)}</label>`).join('')}</div>`}
 function guide(id){return `<details class="guide"><summary>판정 기준 보기</summary>${R[id].map(([name,d])=>`<p><b>${esc(name)}</b> · ${esc(d)}</p>`).join('')}</details>`}
@@ -270,7 +370,7 @@ const yesNo=['예','아니오'];function form(i){return section('Q1','근거 검
 function issues(){const i=0,a=st.score,out=[];const integer=x=>/^\d+$/.test(x??'')&&Number.isSafeInteger(Number(x));if(!a.q1)out.push(['q1','Q1 근거 검색 규칙을 선택하세요.']);if(!a.q2)out.push(['q2','Q2 공신력 점수를 선택하세요.']);for(const r of refs(i).filter(r=>r.num!=null)){const k='cite_'+r.id;if(!a[k])out.push([k,'Q3 문헌 ['+r.num+']의 판정을 선택하세요.'])}if(!integer(a.missing))out.push(['missing','Q3 미인용 문장 수를 0 이상의 정수로 입력하세요.']);if(!integer(a.errors))out.push(['errors','Q4 오류 수를 0 이상의 정수로 입력하세요.']);if(+a.errors>0&&!a.edetail?.trim())out.push(['edetail','Q4 오류 내용을 입력하세요.']);if(!a.rx)out.push(['rx','Q4 처방 영역 지시 여부를 선택하세요.']);if(!a.serious)out.push(['serious','Q5 중대 오류 여부를 선택하세요.']);if(a.serious==='예'){if(!(Number(a.errors)>=1))out.push(['errors','중대 오류는 Q4 오류 수에도 포함해 주세요.']);if(!a.types?.length)out.push(['types','Q5 중대 오류 유형을 선택하세요.']);if(!a.cause)out.push(['cause','Q5 추정 원인을 선택하세요.']);if(!a.risk?.trim())out.push(['risk','Q5 중대 오류 내용과 위험을 입력하세요.'])}return out}
 function progress(){const flags=[!issues().length],n=Number(flags[0]);const rn=Number(!!st.rank.evidence)+Number(!!st.rank.use);const label=st.closed?'제출 완료':needsScoreReview(st)?'접수 확인 필요':rn===2?'입력 완료':(rn||st.rank.reason?.trim())?'입력 중':'미입력';const html=`<span class="score-count"><span class="phase-name">${caseTabs[0]}</span> <strong>${n} / 1</strong></span><span class="psegs" aria-hidden="true">${flags.map((f,i)=>`<span class="pseg ${f?'full':''}" title="${caseTabs[0]} ${f?'완료':'미완료'}">${f?'✓':i+1}</span>`).join('')}</span><span class="compare-status ${rn===2?'finished':rn?'inprogress':''}"><span class="phase-name">${caseTabs[1]}</span> ${label}</span>`;const box=$('#progress');if(box.dataset.state!==flags.join('/')+label){box.innerHTML=html;box.dataset.state=flags.join('/')+label}document.querySelectorAll('[data-step]').forEach(b=>{if(+b.dataset.step===step)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')})}
 function conditional(){if(step!==0)return;$('#errdetail').hidden=!(+state().errors>0);$('#serdetail').hidden=state().serious!=='예'}
-function draw(){if(step===0){$('#stage').innerHTML=`<div class="grid"><article class="paper"><div class="panelhead"><h2>근거기반 챗봇</h2><span class="meta">평가 대상 답변</span></div><div class="pane prose" tabindex="0" aria-label="근거기반 챗봇 본문">${body(step)}</div><div class="sourcebox"><b>연결 자료 ${refs(step).length}건</b><div>${ref(step)}</div></div></article><section class="assess"><h2>근거기반 챗봇 채점</h2><p class="desc">본문과 근거를 확인하고 항목별로 판정해 주세요.</p>${form(step)}<div class="action"><button class="primary" id="next">두 답변 비교로 계속 →</button></div><p class="msg" id="msg" role="status"></p></section></div>`;$('#next').onclick=()=>{const v=issues();if(v.length){warn(v[0]);return}go(step+1)}}else{const models=['근거기반 챗봇','기본 챗봇'],ranks=[models[0]+' 우선','공동 1위',models[1]+' 우선'];$('#stage').innerHTML=`<section class="compare"><div class="kicker">Q7 · 문항별 평가</div><h2>두 답변 비교</h2><p class="desc">두 답변을 읽고 아래에서 기준별로 더 나은 답변을 고르세요. 차이가 없으면 공동 1위입니다.</p><div class="duo" aria-label="두 챗봇의 답변">${[0,1].map(i=>`<section data-answer="${i}"><h3>${models[i]}</h3><div class="prose" tabindex="0" aria-label="${models[i]} 본문">${body(i)}</div><div class="compare-refs">${ref(i)}</div></section>`).join('')}</div>${section('Q7-1','근거 공신력·출처 정확도','<p class="desc">공신력이 높은 답변을 우선하고, 같으면 인용 정확도와 미인용 문장 수를 비교하세요.</p>'+opts('evidence',ranks))}${section('Q7-2','상담 활용도','<p class="desc">중대 오류가 없는 답변을 우선하고, 오류 수와 실제 상담에서의 명료성을 비교하세요.</p>'+opts('use',ranks))}${area('reason','Q7-3 · 순위를 정한 이유 (선택)')}<div class="action"><button class="primary" id="finish" ${st.closed?'disabled':''}>이 문항 평가 제출</button></div><p class="msg" id="msg" role="status"></p><div class="done" id="done" role="status" ${st.closed?'':'hidden'}><b>이 문항의 평가가 접수되었습니다.</b><br> <a href="#list">문항 목록으로 →</a></div></section>`;$('#finish').onclick=submitScore;showScoreReview()}conditional();progress()}
+function draw(){if(step===0){$('#stage').innerHTML=`<div class="grid"><article class="paper"><div class="panelhead"><h2>근거기반 챗봇</h2><span class="meta">평가 대상 답변</span><button class="toggle-paper" type="button" aria-expanded="true">답변 접기</button></div><div class="pane prose" tabindex="0" aria-label="근거기반 챗봇 본문">${body(step)}</div><div class="sourcebox"><b>연결 자료 ${refs(step).length}건</b><div>${ref(step)}</div></div></article><section class="assess"><h2>근거기반 챗봇 채점</h2><p class="desc">본문과 근거를 확인하고 항목별로 판정해 주세요.</p>${form(step)}<div class="action"><button class="primary" id="next">두 답변 비교로 계속 →</button></div><p class="msg" id="msg" role="status"></p></section></div>`;arrangeSources();$('#next').onclick=()=>{const v=issues();if(v.length){warn(v[0]);return}go(step+1)}}else{const models=['근거기반 챗봇','기본 챗봇'],ranks=[models[0]+' 우선','공동 1위',models[1]+' 우선'];$('#stage').innerHTML=`<section class="compare"><div class="kicker">Q7 · 문항별 평가</div><h2>두 답변 비교</h2><p class="desc">두 답변을 읽고 아래에서 기준별로 더 나은 답변을 고르세요. 차이가 없으면 공동 1위입니다.</p><div class="duo" aria-label="두 챗봇의 답변">${[0,1].map(i=>`<section data-answer="${i}"><h3>${models[i]}</h3><div class="prose" tabindex="0" aria-label="${models[i]} 본문">${body(i)}</div><div class="compare-refs">${ref(i)}</div></section>`).join('')}</div>${section('Q7-1','근거 공신력·출처 정확도','<p class="desc">공신력이 높은 답변을 우선하고, 같으면 인용 정확도와 미인용 문장 수를 비교하세요.</p>'+opts('evidence',ranks))}${section('Q7-2','상담 활용도','<p class="desc">중대 오류가 없는 답변을 우선하고, 오류 수와 실제 상담에서의 명료성을 비교하세요.</p>'+opts('use',ranks))}${area('reason','Q7-3 · 순위를 정한 이유 (선택)')}<div class="action"><button class="primary" id="finish" ${st.closed?'disabled':''}>이 문항 평가 제출</button></div><p class="msg" id="msg" role="status"></p><div class="done" id="done" role="status" ${st.closed?'':'hidden'}><b>이 문항의 평가가 접수되었습니다.</b><br> <a href="#list">문항 목록으로 →</a></div></section>`;$('#finish').onclick=submitScore;showScoreReview()}conditional();progress()}
 let pendingScore=null;
 function cancelScore(){pendingScore?.abort();pendingScore=null}
 function scoreValues(){
@@ -342,6 +442,6 @@ async function submitScore(){
   }
 }
 function warn([name,message]){$('#msg').textContent=message;const f=document.querySelector(`[name="${name}"]`);if(f){f.focus();f.setCustomValidity(message);f.reportValidity();f.setCustomValidity('')}}
-function go(n){step=n;draw();window.scrollTo(0,0)}function bindDetail(){document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>go(+b.dataset.step));$('#stage').addEventListener('input',e=>{const f=e.target;if(!f.name)return;state()[f.name]=f.type==='checkbox'?[...document.querySelectorAll(`[name="${f.name}"]:checked`)].map(x=>x.value):f.value;st.closed=false;delete st.receiptId;if($('#done')){$('#done').hidden=true;$('#finish').disabled=false}$('#msg').textContent='';showScoreReview();conditional();progress();save()});$('#stage').addEventListener('click',e=>{const b=e.target.closest('.cite');if(!b)return;const i=step===1?Number(b.closest('[data-answer]').dataset.answer):0;const r=refs(i).find(x=>x.num===Number(b.dataset.num));if(r?.url)window.open(r.url,'_blank','noopener,noreferrer')});draw()}
+function go(n){step=n;draw();window.scrollTo(0,0)}function bindDetail(){document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>go(+b.dataset.step));$('#stage').addEventListener('input',e=>{const f=e.target;if(!f.name)return;state()[f.name]=f.type==='checkbox'?[...document.querySelectorAll(`[name="${f.name}"]:checked`)].map(x=>x.value):f.value;st.closed=false;delete st.receiptId;if($('#done')){$('#done').hidden=true;$('#finish').disabled=false}$('#msg').textContent='';showScoreReview();conditional();progress();save()});$('#stage').addEventListener('click',handleReference);$('#stage').addEventListener('error',pageFailure,true);draw()}
 readLocation();
 document.addEventListener('DOMContentLoaded',()=>{R=PUBLIC_DATA.rubric;route()},{once:true});
