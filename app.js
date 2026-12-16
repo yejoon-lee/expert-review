@@ -84,7 +84,7 @@ function enter(mode=defaultEntryMode(),notice='') {
     <p>처음 참여할 때만 진료과와 지급 정보를 등록합니다. 다음부터는 같은 기기와 브라우저에서 이름만 입력하세요.</p>
     <div class="entry-modes" role="group" aria-label="참여 방법"><button type="button" id="first-mode" aria-pressed="${first}">처음 참여</button><button type="button" id="return-mode" aria-pressed="${!first}">이어서 평가</button></div>
     <form id="profile" class="entryform" autocomplete="off" aria-label="${first?'처음 참여':'이어서 평가'}" aria-describedby="payout-policy">
-    <p id="payout-policy">이예준과 도재영만 평가 연락 및 자문료 지급을 위해 개인정보를 확인하며, 전화번호와 계좌번호는 지급 완료 후 30일 이내 삭제합니다.</p>
+    <p id="payout-policy">이예준(서울대학교 AIDAS 연구실 박사과정)과 도재영(서울대학교 전기·정보공학부 조교수)만 평가 연락 및 자문료 지급을 위해 개인정보를 확인합니다. 전화번호와 계좌번호는 지급 완료 후 30일 이내 삭제합니다.</p>
     ${first?`<fieldset><legend>담당 진료과</legend><div class="opts">${Object.entries(dept).map(([g,n])=>`<label class="opt"><input type="radio" name="dept" value="${g}" required>${n}</label>`).join('')}</div></fieldset>`:''}
     <label class="lab" for="alias">평가자 이름</label><input id="alias" type="text" maxlength="80" required spellcheck="false" placeholder="${first?'이름을 입력하세요':'등록할 때 사용한 이름'}">
     ${first?privateEntry():'<p class="desc">등록한 이름으로 이 브라우저에 저장된 문항을 엽니다. 지급 정보는 다시 보내지 않습니다.</p>'}
